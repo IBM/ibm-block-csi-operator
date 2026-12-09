@@ -42,6 +42,7 @@ const (
 	volumeGroupContentsStatusResource        string = "volumegroupcontents/status"
 	volumeGroupsResources                    string = "volumegroups"
 	volumeGroupsStatusResource               string = "volumegroups/status"
+	ransomwareProtectionsResource            string = "ransomwareprotections"
 	volumeGroupsFinalizersResource           string = "volumegroups/finalizers"
 	podsResource                             string = "pods"
 	volumeAttachmentsResource                string = "volumeattachments"
@@ -157,6 +158,12 @@ func (c *IBMBlockCSI) GenerateExternalProvisionerClusterRole() *rbacv1.ClusterRo
 				APIGroups: []string{storageApiGroup},
 				Resources: []string{volumeAttachmentsResource},
 				Verbs:     []string{verbGet, verbList, verbWatch},
+			},
+			{
+				// The driver controller publishes the storage system's ransomware state on these resources.
+				APIGroups: []string{volumeGroupApiGroup},
+				Resources: []string{ransomwareProtectionsResource},
+				Verbs:     []string{verbGet, verbList, verbPatch},
 			},
 		},
 	}

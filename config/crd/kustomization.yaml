@@ -10,4 +10,5 @@ resources:
 - bases/csi.ibm.com_ibmblockcsis.yaml
 - bases/csi.ibm.com_hostdefiners.yaml
 - bases/csi.ibm.com_hostdefinitions.yaml
+- bases/csi.ibm.com_ransomwareprotections.yaml
 #+kubebuilder:scaffold:crdkustomizeresource
