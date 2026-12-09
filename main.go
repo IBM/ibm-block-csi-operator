@@ -119,6 +119,14 @@ func main() {
 		setupLog.Error(err, "unable to create controller", "controller", "HostDefiner")
 		os.Exit(1)
 	}
+	if err = (&controllers.RansomwareProtectionReconciler{
+		Client:    mgr.GetClient(),
+		APIReader: mgr.GetAPIReader(),
+		Scheme:    mgr.GetScheme(),
+	}).SetupWithManager(mgr); err != nil {
+		setupLog.Error(err, "unable to create controller", "controller", "RansomwareProtection")
+		os.Exit(1)
+	}
 	//+kubebuilder:scaffold:builder
 
 	ctx := context.TODO()

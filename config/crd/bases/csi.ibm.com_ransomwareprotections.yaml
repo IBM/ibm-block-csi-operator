@@ -1,0 +1,208 @@
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.17.0
+  labels:
+    app.kubernetes.io/instance: ibm-block-csi-operator
+    app.kubernetes.io/managed-by: ibm-block-csi-operator
+    app.kubernetes.io/name: ibm-block-csi-operator
+    csi: ibm
+    product: ibm-block-csi-driver
+    release: v1.15.0
+  name: ransomwareprotections.csi.ibm.com
+spec:
+  group: csi.ibm.com
+  names:
+    kind: RansomwareProtection
+    listKind: RansomwareProtectionList
+    plural: ransomwareprotections
+    singular: ransomwareprotection
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .spec.pvcName
+      name: PVC
+      type: string
+    - jsonPath: .status.phase
+      name: Phase
+      type: string
+    - jsonPath: .status.volumeGroup
+      name: VolumeGroup
+      type: string
+    - jsonPath: .status.anomalySequenceNumber
+      name: Anomaly
+      type: string
+    - jsonPath: .status.lastGoodSnapshot
+      name: LastGoodSnapshot
+      type: string
+    - jsonPath: .status.recoverySeconds
+      name: RecoverySeconds
+      type: integer
+    name: v1
+    schema:
+      openAPIV3Schema:
+        description: RansomwareProtection is the Schema for the ransomwareprotections
+          API
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: |-
+              RansomwareProtectionSpec defines the desired state of RansomwareProtection.
+
+              Detection, the last good ("golden") snapshot and the automatic snapshot are features of the storage system
+              (Ransomware Threat Detection). The IBM block CSI driver reads that state and publishes it on this resource; the
+              operator contains the workloads and recovers from the storage system's last good snapshot.
+            properties:
+              arrayProtection:
+                description: ArrayProtection optionally configures the storage system's
+                  ransomware threat detection settings.
+                properties:
+                  anomalySnapshot:
+                    description: AnomalySnapshot makes the storage system trigger
+                      a volume group snapshot when a threat is detected.
+                    type: boolean
+                  anomalySnapshotRetentionDays:
+                    description: AnomalySnapshotRetentionDays is the retention of
+                      the snapshot triggered on a threat.
+                    format: int32
+                    maximum: 365
+                    minimum: 1
+                    type: integer
+                  latestSnapshotExtensionDays:
+                    description: LatestSnapshotExtensionDays extends the retention
+                      of the last good snapshot when a threat is detected.
+                    format: int32
+                    maximum: 365
+                    minimum: 0
+                    type: integer
+                type: object
+              arraySecret:
+                description: ArraySecret is the IBM block CSI array secret used to
+                  read the storage system's ransomware state.
+                properties:
+                  name:
+                    type: string
+                  namespace:
+                    type: string
+                required:
+                - name
+                - namespace
+                type: object
+              pvcName:
+                description: PVCName is the protected PersistentVolumeClaim. Its volume
+                  must be in a volume group on the storage system.
+                type: string
+              recovery:
+                description: Recovery drives the recovery workflow.
+                properties:
+                  requested:
+                    description: Requested starts recovery. It is honored only in
+                      the Contained phase.
+                    type: boolean
+                  restoredPVCName:
+                    description: |-
+                      RestoredPVCName is the name of the PVC created from the last good snapshot.
+                      Defaults to "<pvcName>-restored".
+                    type: string
+                  resumeWorkloads:
+                    description: |-
+                      ResumeWorkloads scales workloads stopped by containment back to their original replicas.
+                      Set it after the workloads were pointed at the restored PVC.
+                    type: boolean
+                type: object
+              targetNamespace:
+                description: TargetNamespace is the namespace of the protected PVC.
+                type: string
+            required:
+            - arraySecret
+            - pvcName
+            - targetNamespace
+            type: object
+          status:
+            description: RansomwareProtectionStatus defines the observed state of
+              RansomwareProtection
+            properties:
+              anomalySequenceNumber:
+                description: AnomalySequenceNumber is the event sequence number of
+                  the storage system's unfixed ransomware threat event.
+                type: string
+              anomalyTriggeredSnapshot:
+                description: AnomalyTriggeredSnapshot is the snapshot the storage
+                  system triggered by itself when it detected the threat.
+                type: string
+              lastGoodSnapshot:
+                description: |-
+                  LastGoodSnapshot is the volume group snapshot the storage system marked retention_extended, the last
+                  snapshot before the threat. LastGoodSnapshotHandle is its CSI snapshot handle for the protected volume.
+                type: string
+              lastGoodSnapshotHandle:
+                type: string
+              message:
+                type: string
+              phase:
+                description: RansomwarePhase is the lifecycle phase of a RansomwareProtection.
+                type: string
+              recoveryCompletedAt:
+                format: date-time
+                type: string
+              recoverySeconds:
+                description: RecoverySeconds is the time from recovery start until
+                  the restored PVC was bound.
+                format: int64
+                type: integer
+              recoveryStartedAt:
+                format: date-time
+                type: string
+              restoredPVC:
+                type: string
+              scaledWorkloads:
+                items:
+                  description: ScaledWorkload records a workload that containment
+                    scaled to zero.
+                  properties:
+                    kind:
+                      description: Kind is Deployment or StatefulSet.
+                      type: string
+                    name:
+                      type: string
+                    replicas:
+                      description: Replicas is the replica count before containment.
+                      format: int32
+                      type: integer
+                  required:
+                  - kind
+                  - name
+                  - replicas
+                  type: object
+                type: array
+              threatDetectedAt:
+                format: date-time
+                type: string
+              volumeGroup:
+                description: VolumeGroup is the storage system volume group that holds
+                  the protected volume.
+                type: string
+            type: object
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}

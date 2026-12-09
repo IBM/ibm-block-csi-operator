@@ -1,0 +1,36 @@
+# Protects one PVC with the FlashSystem's own Ransomware Threat Detection (RTD).
+#
+# Requirements on the storage system: 9.1.1.0 or later on a platform with FCM 4.2+ (9500, 7300, 5300, 5200), and
+# the PVC's volume must be in a volume group. Detection, the last good ("golden") snapshot and the automatic
+# snapshot are done by the storage system. The IBM block CSI driver reads that state and publishes it on this
+# resource (annotations array.csi.ibm.com/*, copied to .status), and the operator contains and recovers.
+#
+# Create this resource in the operator namespace. Watch it with:
+#   kubectl get ransomwareprotection -n <operator-namespace> -w
+#
+# Rehearse a threat without waiting for the storage system (logerror on the array, or by hand):
+#   kubectl annotate ransomwareprotection demo-postgres-protection -n <operator-namespace> \
+#       csi.ibm.com/threat-detected-at=true --overwrite
+# Then request recovery from the storage system's last good snapshot:
+#   kubectl patch ransomwareprotection demo-postgres-protection -n <operator-namespace> \
+#       --type merge -p '{"spec":{"recovery":{"requested":true}}}'
+apiVersion: csi.ibm.com/v1
+kind: RansomwareProtection
+metadata:
+  name: demo-postgres-protection
+spec:
+  targetNamespace: demo-db
+  pvcName: postgres-data
+  arraySecret:
+    name: demo-secret
+    namespace: default
+  # Optional. These are system wide settings of the storage system (chanomalydetection); they are changed
+  # only when set here.
+  arrayProtection:
+    anomalySnapshot: true
+    anomalySnapshotRetentionDays: 7
+    latestSnapshotExtensionDays: 7
+  recovery:
+    requested: false
+    restoredPVCName: postgres-data-restored
+    resumeWorkloads: false

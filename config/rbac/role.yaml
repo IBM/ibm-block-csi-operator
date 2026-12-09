@@ -41,6 +41,7 @@ rules:
   resources:
   - persistentvolumeclaims
   verbs:
+  - create
   - get
   - list
   - update
@@ -229,6 +230,7 @@ rules:
   resources:
   - volumesnapshots
   verbs:
+  - create
   - get
   - list
   - update
