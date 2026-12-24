@@ -116,7 +116,7 @@ metadata:
               {
                 "name": "csi-addons-replicator",
                 "repository": "quay.io/ibmcsiblock/csi-block-volumereplication-operator",
-                "tag": "v0.9.7",
+                "tag": "v0.9.9",
                 "imagePullPolicy": "IfNotPresent"
               },
               {
