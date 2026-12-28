@@ -94,11 +94,19 @@ build_push_bundle_image() {
     
     # Build the bundle image using docker
     echo "Building bundle image with docker..."
-    docker build -t "${bundle_image}" -f "${bundle_directory}/bundle-${BUNDLE_VERSION}.Dockerfile" "${bundle_directory}"
+    # Disable BuildKit by default so builder nodes produce Docker Schema v2 (not OCI) media types
+    # BUILDAH_FORMAT does the same when "docker" is podman (ignored by real docker)
+    DOCKER_BUILDKIT="${DOCKER_BUILDKIT:-0}" BUILDAH_FORMAT="${BUILDAH_FORMAT:-docker}" docker build -t "${bundle_image}" -f "${bundle_directory}/bundle-${BUNDLE_VERSION}.Dockerfile" "${bundle_directory}"
     
     if [ "$PUSH_IMAGE" = "true" ]; then
         echo "Pushing Operator bundle image to registry: ${bundle_image}"
         docker push "${bundle_image}"
+        if ! command -v skopeo >/dev/null 2>&1; then
+            echo "Error: skopeo is required to normalize the pushed bundle image to Docker Schema v2 (v2s2)"
+            exit 1
+        fi
+        echo "Normalizing bundle image to Docker Schema v2 (v2s2)..."
+        skopeo copy --format v2s2 "docker://${bundle_image}" "docker://${bundle_image}"
         echo "Bundle image built and pushed successfully!"
     else
         echo "Bundle image built successfully (not pushed, PUSH_IMAGE=${PUSH_IMAGE})"
