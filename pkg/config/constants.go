@@ -50,6 +50,7 @@ const (
 	CSISnapshotter         = "csi-snapshotter"
 	CSIResizer             = "csi-resizer"
 	CSIAddonsReplicator    = "csi-addons-replicator"
+	CSIAddonsSidecar       = "csi-addons"
 	CSIVolumeGroup         = "csi-volume-group"
 	LivenessProbe          = "livenessprobe"
 
@@ -60,5 +61,6 @@ const (
 	NodeSocketPath                                        = "/csi/csi.sock"
 	NodeRegistrarSocketPath                               = "/var/lib/kubelet/plugins/block.csi.ibm.com/csi.sock"
 	CSIEndpoint                                           = "unix:///var/lib/csi/sockets/pluginproxy/csi.sock"
+	CSIAddonsSidecarPort                                  = int32(9070)
 	CSINodeEndpoint                                       = "unix:///csi/csi.sock"
 )

@@ -46,11 +46,16 @@ var _ = Describe("Controller", func() {
 	var ibcName = config.DefaultIBMBlockCSICr.ObjectMeta.Name
 	var clusterRoles = []config.ResourceName{config.ExternalProvisionerClusterRole, config.ExternalAttacherClusterRole,
 		config.ExternalSnapshotterClusterRole, config.ExternalResizerClusterRole, config.CSIAddonsReplicatorClusterRole,
+		config.CSIAddonsSidecarClusterRole,
 		config.CSIControllerSCCClusterRole, config.CSINodeSCCClusterRole}
 	var clusterRoleBindings = []config.ResourceName{config.ExternalProvisionerClusterRoleBinding,
 		config.ExternalAttacherClusterRoleBinding, config.ExternalSnapshotterClusterRoleBinding,
 		config.ExternalResizerClusterRoleBinding, config.CSIAddonsReplicatorClusterRoleBinding,
+		config.CSIAddonsSidecarClusterRoleBinding,
 		config.CSIControllerSCCClusterRoleBinding, config.CSINodeSCCClusterRoleBinding}
+
+	// runs only instead of csi-addons-replicator
+	delete(containersImages, config.CSIAddonsSidecar)
 
 	BeforeEach(func() {
 		ibc = &config.DefaultIBMBlockCSICr

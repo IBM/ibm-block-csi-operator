@@ -49,11 +49,18 @@ const (
 	snapshotterContainerName             = "csi-snapshotter"
 	resizerContainerName                 = "csi-resizer"
 	replicatorContainerName              = "csi-addons-replicator"
+	csiAddonsSidecarContainerName        = "csi-addons"
 	volumeGroupContainerName             = "csi-volume-group"
 	controllerLivenessProbeContainerName = "livenessprobe"
 
 	commonMaxWorkersFlag  = "--worker-threads"
 	resizerMaxWorkersFlag = "--workers"
+
+	// The key in the controller ConfigMap that replaces the volume replication operator by the csi-addons sidecar.
+	// The two must never run together, both would handle the same VolumeReplications.
+	controllerConfigMapName    = "ibm-csi-controller-config"
+	replicationSidecarKey      = "replicationSidecar"
+	csiAddonsSidecarPortName   = "csi-addons"
 
 	controllerContainerHealthPortName          = "healthz"
 	controllerContainerDefaultHealthPortNumber = 9808
@@ -210,14 +217,8 @@ func (s *csiControllerSyncer) ensureContainersSpec() []corev1.Container {
 	)
 	resizer.ImagePullPolicy = s.getCSIResizerPullPolicy()
 
-	leaderElectionNamespaceFlag := fmt.Sprintf("--leader-election-namespace=%s", s.driver.Namespace)
 	driverNameFlag := fmt.Sprintf("--driver-name=%s", config.DriverName)
-	replicator := s.ensureContainer(replicatorContainerName,
-		s.getCSIAddonsReplicatorImage(),
-		[]string{leaderElectionNamespaceFlag, driverNameFlag,
-			"--csi-address=$(ADDRESS)", "--zap-log-level=5", "--rpc-timeout=30s"},
-	)
-	replicator.ImagePullPolicy = s.getCSIAddonsReplicatorPullPolicy()
+	replication := s.ensureReplicationContainer(driverNameFlag)
 
 	volumegroup := s.ensureContainer(volumeGroupContainerName,
 		s.getCSIVolumeGroupImage(),
@@ -246,10 +247,51 @@ func (s *csiControllerSyncer) ensureContainersSpec() []corev1.Container {
 		attacher,
 		snapshotter,
 		resizer,
-		replicator,
+		replication,
 		volumegroup,
 		livenessProbe,
 	}
+}
+
+// ensureReplicationContainer returns the one container that handles replication in the pod
+func (s *csiControllerSyncer) ensureReplicationContainer(driverNameFlag string) corev1.Container {
+	value, _ := GetConfigMapValue(GetConfigMap(controllerConfigMapName), replicationSidecarKey, config.CSIAddonsReplicator)
+	if value == config.CSIAddonsSidecar {
+		return s.ensureCSIAddonsSidecarContainer()
+	}
+	return s.ensureReplicatorContainer(driverNameFlag)
+}
+
+func (s *csiControllerSyncer) ensureReplicatorContainer(driverNameFlag string) corev1.Container {
+	leaderElectionNamespaceFlag := fmt.Sprintf("--leader-election-namespace=%s", s.driver.Namespace)
+	replicator := s.ensureContainer(replicatorContainerName,
+		s.getCSIAddonsReplicatorImage(),
+		[]string{leaderElectionNamespaceFlag, driverNameFlag,
+			"--csi-address=$(ADDRESS)", "--zap-log-level=5", "--rpc-timeout=30s"},
+	)
+	replicator.ImagePullPolicy = s.getCSIAddonsReplicatorPullPolicy()
+	return replicator
+}
+
+func (s *csiControllerSyncer) ensureCSIAddonsSidecarContainer() corev1.Container {
+	sidecar := s.ensureContainer(csiAddonsSidecarContainerName,
+		s.getCSIAddonsSidecarImage(),
+		[]string{
+			"--csi-addons-address=$(ADDRESS)",
+			"--node-id=$(NODE_ID)",
+			"--pod=$(POD_NAME)",
+			"--namespace=$(POD_NAMESPACE)",
+			"--pod-uid=$(POD_UID)",
+			fmt.Sprintf("--controller-port=%d", config.CSIAddonsSidecarPort),
+			"--leader-election-namespace=$(POD_NAMESPACE)",
+		},
+	)
+	sidecar.Ports = ensurePorts(corev1.ContainerPort{
+		Name:          csiAddonsSidecarPortName,
+		ContainerPort: config.CSIAddonsSidecarPort,
+	})
+	sidecar.ImagePullPolicy = s.getCSIAddonsSidecarPullPolicy()
+	return sidecar
 }
 
 func ensureDefaultResources() corev1.ResourceRequirements {
@@ -416,6 +458,18 @@ func (s *csiControllerSyncer) getEnvFor(name string) []corev1.EnvVar {
 				Value: config.ControllerSocketPath,
 			},
 		}
+
+	case csiAddonsSidecarContainerName:
+		return []corev1.EnvVar{
+			{
+				Name:  "ADDRESS",
+				Value: config.ControllerSocketPath,
+			},
+			envVarFromField("NODE_ID", "spec.nodeName"),
+			envVarFromField("POD_NAME", "metadata.name"),
+			envVarFromField("POD_NAMESPACE", "metadata.namespace"),
+			envVarFromField("POD_UID", "metadata.uid"),
+		}
 	}
 	return nil
 }
@@ -423,7 +477,7 @@ func (s *csiControllerSyncer) getEnvFor(name string) []corev1.EnvVar {
 func (s *csiControllerSyncer) getVolumeMountsFor(name string) []corev1.VolumeMount {
 	switch name {
 	case ControllerContainerName, provisionerContainerName, attacherContainerName, snapshotterContainerName,
-		resizerContainerName, replicatorContainerName, volumeGroupContainerName:
+		resizerContainerName, replicatorContainerName, csiAddonsSidecarContainerName, volumeGroupContainerName:
 		return []corev1.VolumeMount{
 			{
 				Name:      socketVolumeName,
@@ -486,6 +540,10 @@ func (s *csiControllerSyncer) getCSIAddonsReplicatorImage() string {
 	return s.getSidecarImageByName(config.CSIAddonsReplicator)
 }
 
+func (s *csiControllerSyncer) getCSIAddonsSidecarImage() string {
+	return s.getSidecarImageByName(config.CSIAddonsSidecar)
+}
+
 func (s *csiControllerSyncer) getCSIVolumeGroupImage() string {
 	return s.getSidecarImageByName(config.CSIVolumeGroup)
 }
@@ -520,6 +578,10 @@ func (s *csiControllerSyncer) getCSIResizerPullPolicy() corev1.PullPolicy {
 
 func (s *csiControllerSyncer) getCSIAddonsReplicatorPullPolicy() corev1.PullPolicy {
 	return s.getSidecarPullPolicy(config.CSIAddonsReplicator)
+}
+
+func (s *csiControllerSyncer) getCSIAddonsSidecarPullPolicy() corev1.PullPolicy {
+	return s.getSidecarPullPolicy(config.CSIAddonsSidecar)
 }
 
 func (s *csiControllerSyncer) getCSIVolumeGroupPullPolicy() corev1.PullPolicy {

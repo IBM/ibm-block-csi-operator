@@ -106,6 +106,10 @@ type IBMBlockCSIReconciler struct {
 // +kubebuilder:rbac:groups=replication.storage.openshift.io,resources=volumereplications,verbs=create;delete;get;list;patch;update;watch
 // +kubebuilder:rbac:groups=replication.storage.openshift.io,resources=volumereplications/finalizers,verbs=update
 // +kubebuilder:rbac:groups=replication.storage.openshift.io,resources=volumereplications/status,verbs=get;patch;update
+// +kubebuilder:rbac:groups=csiaddons.openshift.io,resources=csiaddonsnodes,verbs=get;list;watch;create;update
+// +kubebuilder:rbac:groups=apps,resources=statefulsets/finalizers,verbs=update
+// +kubebuilder:rbac:groups=coordination.k8s.io,resources=leases,verbs=get;create;update
+// +kubebuilder:rbac:groups=authentication.k8s.io,resources=tokenreviews,verbs=create
 func (r *IBMBlockCSIReconciler) Reconcile(ctx context.Context, req ctrl.Request) (reconcile.Result, error) {
 	reqLogger := log.WithValues("Request.Namespace", req.Namespace, "Request.Name", req.Name)
 	reqLogger.Info("Reconciling IBMBlockCSI")
@@ -533,6 +537,7 @@ func (r *IBMBlockCSIReconciler) getClusterRoles(instance *crutils.IBMBlockCSI) [
 	externalSnapshotter := instance.GenerateExternalSnapshotterClusterRole()
 	externalResizer := instance.GenerateExternalResizerClusterRole()
 	csiAddonsReplicator := instance.GenerateCSIAddonsReplicatorClusterRole()
+	csiAddonsSidecar := instance.GenerateCSIAddonsSidecarClusterRole()
 	volumeGroup := instance.GenerateVolumeGroupClusterRole()
 	controllerSCC := instance.GenerateSCCForControllerClusterRole()
 	nodeSCC := instance.GenerateSCCForNodeClusterRole()
@@ -543,6 +548,7 @@ func (r *IBMBlockCSIReconciler) getClusterRoles(instance *crutils.IBMBlockCSI) [
 		externalSnapshotter,
 		externalResizer,
 		csiAddonsReplicator,
+		csiAddonsSidecar,
 		volumeGroup,
 		controllerSCC,
 		nodeSCC,
@@ -565,6 +571,7 @@ func (r *IBMBlockCSIReconciler) getClusterRoleBindings(instance *crutils.IBMBloc
 	externalSnapshotter := instance.GenerateExternalSnapshotterClusterRoleBinding()
 	externalResizer := instance.GenerateExternalResizerClusterRoleBinding()
 	csiAddonsReplicator := instance.GenerateCSIAddonsReplicatorClusterRoleBinding()
+	csiAddonsSidecar := instance.GenerateCSIAddonsSidecarClusterRoleBinding()
 	volumeGroup := instance.GenerateVolumeGroupClusterRoleBinding()
 	controllerSCC := instance.GenerateSCCForControllerClusterRoleBinding()
 	nodeSCC := instance.GenerateSCCForNodeClusterRoleBinding()
@@ -575,6 +582,7 @@ func (r *IBMBlockCSIReconciler) getClusterRoleBindings(instance *crutils.IBMBloc
 		externalSnapshotter,
 		externalResizer,
 		csiAddonsReplicator,
+		csiAddonsSidecar,
 		volumeGroup,
 		controllerSCC,
 		nodeSCC,

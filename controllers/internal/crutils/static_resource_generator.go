@@ -32,6 +32,14 @@ const (
 	storageApiGroup                          string = "storage.k8s.io"
 	rbacAuthorizationApiGroup                string = "rbac.authorization.k8s.io"
 	replicationStorageOpenshiftApiGroup      string = "replication.storage.openshift.io"
+	csiAddonsApiGroup                        string = "csiaddons.openshift.io"
+	coordinationApiGroup                     string = "coordination.k8s.io"
+	authenticationApiGroup                   string = "authentication.k8s.io"
+	appsApiGroup                             string = "apps"
+	csiAddonsNodesResource                   string = "csiaddonsnodes"
+	leasesResource                           string = "leases"
+	tokenReviewsResource                     string = "tokenreviews"
+	statefulSetsFinalizersResource           string = "statefulsets/finalizers"
 	storageClassesResource                   string = "storageclasses"
 	persistentVolumesResource                string = "persistentvolumes"
 	persistentVolumeClaimsResource           string = "persistentvolumeclaims"
@@ -402,6 +410,69 @@ func (c *IBMBlockCSI) GenerateCSIAddonsReplicatorClusterRoleBinding() *rbacv1.Cl
 		RoleRef: rbacv1.RoleRef{
 			Kind:     "ClusterRole",
 			Name:     config.GetNameForResource(config.CSIAddonsReplicatorClusterRole, c.Name),
+			APIGroup: rbacAuthorizationApiGroup,
+		},
+	}
+}
+
+// GenerateCSIAddonsSidecarClusterRole returns the rights of the csi-addons sidecar: register the driver as
+// CSIAddonsNode, leader election, check the token of the csi-addons controller and read the storage secret.
+func (c *IBMBlockCSI) GenerateCSIAddonsSidecarClusterRole() *rbacv1.ClusterRole {
+	return &rbacv1.ClusterRole{
+		ObjectMeta: metav1.ObjectMeta{
+			Name: config.GetNameForResource(config.CSIAddonsSidecarClusterRole, c.Name),
+		},
+		Rules: []rbacv1.PolicyRule{
+			{
+				APIGroups: []string{csiAddonsApiGroup},
+				Resources: []string{csiAddonsNodesResource},
+				Verbs:     []string{verbGet, verbList, verbWatch, verbCreate, verbUpdate},
+			},
+			{
+				// the owner of the CSIAddonsNode is the controller StatefulSet, OpenShift requires this right for it
+				APIGroups: []string{appsApiGroup},
+				Resources: []string{statefulSetsFinalizersResource},
+				Verbs:     []string{verbUpdate},
+			},
+			{
+				APIGroups: []string{""},
+				Resources: []string{podsResource},
+				Verbs:     []string{verbGet},
+			},
+			{
+				APIGroups: []string{coordinationApiGroup},
+				Resources: []string{leasesResource},
+				Verbs:     []string{verbGet, verbCreate, verbUpdate},
+			},
+			{
+				APIGroups: []string{authenticationApiGroup},
+				Resources: []string{tokenReviewsResource},
+				Verbs:     []string{verbCreate},
+			},
+			{
+				APIGroups: []string{""},
+				Resources: []string{secretsResource},
+				Verbs:     []string{verbGet},
+			},
+		},
+	}
+}
+
+func (c *IBMBlockCSI) GenerateCSIAddonsSidecarClusterRoleBinding() *rbacv1.ClusterRoleBinding {
+	return &rbacv1.ClusterRoleBinding{
+		ObjectMeta: metav1.ObjectMeta{
+			Name: config.GetNameForResource(config.CSIAddonsSidecarClusterRoleBinding, c.Name),
+		},
+		Subjects: []rbacv1.Subject{
+			{
+				Kind:      "ServiceAccount",
+				Name:      config.GetNameForResource(config.CSIControllerServiceAccount, c.Name),
+				Namespace: c.Namespace,
+			},
+		},
+		RoleRef: rbacv1.RoleRef{
+			Kind:     "ClusterRole",
+			Name:     config.GetNameForResource(config.CSIAddonsSidecarClusterRole, c.Name),
 			APIGroup: rbacAuthorizationApiGroup,
 		},
 	}
